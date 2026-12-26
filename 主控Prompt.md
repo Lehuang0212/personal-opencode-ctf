@@ -1,4 +1,4 @@
-# Kimi Code CLI / Web 主控 Prompt
+# 通用主控 Prompt（Kimi Code CLI/Web 或 OpenCode CLI/Web）
 
 将下面代码块完整粘贴到新的主控会话中：
 
@@ -54,7 +54,7 @@
 2. 检查 logs/session-map.json 和原始 JSON：reasoning、工具参数、工具原始输出和最终文本应真实存在。OpenCode 长会话截断或非法 UTF-8 时，使用项目已有的只读 SQLite 回退。
 3. 原始 JSON 不做删减；sanitize 只能作为额外副本。
 4. 交付目录为 /mnt/d/CTF（Windows D:\CTF）。赛中快速导出交付和日志，赛后或我要求时执行 --full 和 SHA256 校验。
-5. 主控会话自身也必须保存：记录当前 Kimi Code Session ID，并保留 Kimi 原始 wire.jsonl/官方导出，其中应包含主控用户指令、think 内容、工具调用与结果。OpenCode 子会话日志不能替代主控日志。
+5. 主控会话自身也必须保存：记录当前主控宿主 Session ID。Kimi Code 保留原始 wire.jsonl，OpenCode 保留原始 session JSON/官方导出；其中应包含主控用户指令、实际返回的 think/reasoning、工具调用与结果。题目子会话日志不能替代主控日志。
 6. 不伪造模型未返回的内部推理。日志要求保存的是服务商和宿主实际返回的完整 reasoning/think 与全部工具事件。
 7. 日志、真实附件、Flag、API Key 和备赛隐私不得进入公开 Git。公开源码保存可使用 ./ctf backup。
 
