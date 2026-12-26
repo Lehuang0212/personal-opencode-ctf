@@ -18,11 +18,12 @@ apt-get -y -o Debug::NoLocking=1 \
   file libmagic1t64 binutils xxd jq unzip zip p7zip-full gdb gdbserver socat \
   binwalk foremost libimage-exiftool-perl tshark upx-ucl nmap ffuf gobuster \
   sqlmap steghide zbar-tools qrencode ffmpeg imagemagick default-jre-headless \
-  radare2 ghidra jadx apktool ruby ruby-rubygems
+  radare2 ghidra jadx apktool ruby ruby-rubygems ruby-dev build-essential
 for package in tools/archives/*.deb; do
   dpkg-deb -x "$package" tools/root
 done
 python3 scripts/fix-local-links.py
+python3 scripts/fix-local-linker.py
 source scripts/env.sh
 mkdir -p tools/gems
 ruby tools/root/usr/bin/gem install --env-shebang --no-document --install-dir tools/gems --bindir tools/gems/bin one_gadget seccomp-tools zsteg

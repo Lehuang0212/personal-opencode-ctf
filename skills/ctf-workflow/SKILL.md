@@ -68,11 +68,11 @@ compatibility: opencode
 
 ## 7. 日志与导出
 
-结束前报告父 Session ID，并执行：
+结束前执行以下导出。只有指定历史会话时才填写真实 OpenCode `ses_` ID，禁止从外部环境变量猜测：
 
 ```bash
-./ctf export challenges/<题号-题名> --session <父SessionID>
-./ctf export challenges/<题号-题名> --session <父SessionID> --full
+./ctf export challenges/<题号-题名>
+./ctf export challenges/<题号-题名> --full
 ```
 
 检查父会话及全部子会话 JSON 是否含可用的 reasoning、工具参数、原始工具输出和最终文本。原始 JSON 永久保留，脱敏版只能作为额外副本。交付根目录为 `/mnt/d/CTF`。

@@ -35,7 +35,7 @@
 
 ## 日志与导出
 
-- 每题结束立即执行 `./ctf export <题目目录> --session <父SessionID>`；脚本会发现并导出子会话。保留未删减 JSON，禁止把 `--sanitize` 副本作为唯一主日志。
+- 每题结束立即执行 `./ctf export <题目目录>`；脚本按题目目录导出全部父会话并发现子会话，也可用 `--session <父SessionID>` 指定历史会话。不要使用 `KIMI_CODE_SESSION_ID` 等外部环境变量冒充 OpenCode Session ID。保留未删减 JSON，禁止把 `--sanitize` 副本作为唯一主日志。
 - 在题目 `logs/session-map.json` 中保存父 Session ID、全部子 Session ID、模型和导出文件。检查 reasoning、工具参数、原始输出和最终回复是否存在；宿主未提供的内部推理不得伪造。
 - 默认交付根目录为 `/mnt/d/CTF`。赛中导出交付物、脚本和日志；赛后用 `--full` 同步完整题目目录。
 - 日志、Flag、附件、API 密钥和原始对话不得加入 Git。可公开仓库只提交工具、模板、通用 Skill、知识资料和指南。

@@ -21,7 +21,6 @@ CREATE TABLE IF NOT EXISTS chunks (
     tokens TEXT NOT NULL
 );
 """
-CJK = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
 WORD = re.compile(r"[a-zA-Z0-9_][a-zA-Z0-9_.+/-]{1,80}")
 
 

@@ -242,4 +242,4 @@ The expert lane keeps active routes within the `route_policy` band (default 2–
 
 ## Workspace delivery contract
 
-Follow the workspace root `AGENTS.md`. Keep canonical scripts in `solve_scripts/` and raw originals in `attachments/`. After independent Flag verification, write `FLAG.txt`, `攻击链解析.md`, and `人工复现详细步骤.md` from observed evidence. Before closing, report the parent session ID and ensure every dispatched child session can be exported. If unresolved, preserve evidence and blockers without fabricating success artifacts.
+Follow the workspace root `AGENTS.md`. Keep canonical scripts in `solve_scripts/` and raw originals in `attachments/`. After independent Flag verification, write `FLAG.txt`, `攻击链解析.md`, and `人工复现详细步骤.md` from observed evidence. Before closing, use the workspace export command and ensure every dispatched child session can be exported; never infer OpenCode IDs from unrelated environment variables. If unresolved, preserve evidence and blockers without fabricating success artifacts.

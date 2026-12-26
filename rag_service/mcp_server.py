@@ -37,6 +37,7 @@ def response(identifier: object, result: object = None, error: object = None) ->
 
 def main() -> None:
     for line in sys.stdin:
+        request = None
         try:
             request = json.loads(line)
             method = request.get("method")
@@ -67,7 +68,7 @@ def main() -> None:
             elif identifier is not None:
                 response(identifier, error={"code": -32601, "message": f"Method not found: {method}"})
         except Exception as error:
-            response(request.get("id") if "request" in locals() else None, error={"code": -32603, "message": str(error)})
+            response(request.get("id") if isinstance(request, dict) else None, error={"code": -32603, "message": str(error)})
 
 
 if __name__ == "__main__":

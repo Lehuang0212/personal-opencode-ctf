@@ -13,4 +13,4 @@
 
 ## 开题指令
 
-请自主解决当前目录中的 CTF 题目。先读取 `challenge.json`、题面和 `attachments/`；只访问上方明确给出的目标。持续维护 `Evidence.md`，将最终脚本放入 `solve_scripts/`。Flag 必须独立验证。成功后生成 `FLAG.txt`、`攻击链解析.md`、`人工复现详细步骤.md`，并报告父 Session ID 以便导出日志；未成功时给出证据、阻塞点和下一步，禁止编造。
+请自主解决当前目录中的 CTF 题目。先读取 `challenge.json`、题面和 `attachments/`；只访问上方明确给出的目标。持续维护 `Evidence.md`，将最终脚本放入 `solve_scripts/`。Flag 必须独立验证。成功后生成 `FLAG.txt`、`攻击链解析.md`、`人工复现详细步骤.md`，并使用工作区导出工具保存全部父子会话日志；未成功时给出证据、阻塞点和下一步，禁止编造。

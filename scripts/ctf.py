@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -23,6 +24,44 @@ def run_json(command: list[str]) -> Any:
     if not text:
         return []
     return json.loads(text)
+
+
+def direct_export(session_id: str) -> dict[str, Any]:
+    database = Path(os.environ.get("OPENCODE_DB", Path.home() / ".local/share/opencode/opencode.db"))
+    connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+    connection.row_factory = sqlite3.Row
+    row = connection.execute("SELECT * FROM session WHERE id = ?", (session_id,)).fetchone()
+    if row is None:
+        connection.close()
+        raise SystemExit(f"OpenCode 数据库中不存在会话：{session_id}")
+    info: dict[str, Any] = {
+        "id": row["id"], "slug": row["slug"], "projectID": row["project_id"],
+        "directory": row["directory"], "path": row["path"], "title": row["title"],
+        "agent": row["agent"], "model": json.loads(row["model"]) if row["model"] else None,
+        "version": row["version"],
+        "summary": {"additions": row["summary_additions"], "deletions": row["summary_deletions"], "files": row["summary_files"]},
+        "cost": row["cost"],
+        "tokens": {"input": row["tokens_input"], "output": row["tokens_output"], "reasoning": row["tokens_reasoning"],
+                   "cache": {"read": row["tokens_cache_read"], "write": row["tokens_cache_write"]}},
+        "permission": json.loads(row["permission"]) if row["permission"] else None,
+        "time": {"created": row["time_created"], "updated": row["time_updated"]},
+    }
+    if row["parent_id"]:
+        info["parentID"] = row["parent_id"]
+    messages = []
+    message_rows = connection.execute("SELECT * FROM message WHERE session_id = ? ORDER BY time_created, id", (session_id,)).fetchall()
+    for message in message_rows:
+        data = json.loads(message["data"])
+        data.update({"id": message["id"], "sessionID": session_id})
+        part_rows = connection.execute("SELECT * FROM part WHERE message_id = ? ORDER BY time_created, id", (message["id"],)).fetchall()
+        parts = []
+        for part in part_rows:
+            part_data = json.loads(part["data"])
+            part_data.update({"id": part["id"], "sessionID": session_id, "messageID": message["id"]})
+            parts.append(part_data)
+        messages.append({"info": data, "parts": parts})
+    connection.close()
+    return {"info": info, "messages": messages}
 
 
 def safe_component(value: str, fallback: str = "untitled") -> str:
@@ -123,7 +162,7 @@ def audit_session(document: Any) -> dict[str, Any]:
 
     def walk(value: Any) -> None:
         if isinstance(value, dict):
-            if isinstance(value.get("id"), str):
+            if isinstance(value.get("id"), str) and value["id"].startswith("ses_"):
                 ids.append(value["id"])
             kind = str(value.get("type", "")).lower()
             if "reason" in kind:
@@ -143,6 +182,12 @@ def audit_session(document: Any) -> dict[str, Any]:
 
 
 def export_sessions(challenge: Path, initial: list[str]) -> list[dict[str, Any]]:
+    if not initial:
+        sessions = run_json(["opencode", "session", "list", "--format", "json"])
+        matches = [item for item in sessions if item.get("directory") == str(challenge)]
+        if not matches:
+            raise SystemExit(f"未找到目录对应的 OpenCode 会话：{challenge}")
+        initial = [item["id"] for item in sorted(matches, key=lambda item: item.get("updated", 0))]
     destination = challenge / "logs"
     destination.mkdir(parents=True, exist_ok=True)
     pending = list(dict.fromkeys(initial))
@@ -153,7 +198,14 @@ def export_sessions(challenge: Path, initial: list[str]) -> list[dict[str, Any]]
         session = pending.pop(0)
         if session in done:
             continue
-        document = run_json(["opencode", "export", session])
+        method = "opencode-export"
+        export_error = None
+        try:
+            document = run_json(["opencode", "export", session])
+        except (json.JSONDecodeError, subprocess.CalledProcessError) as error:
+            method = "sqlite-readonly-fallback"
+            export_error = str(error)
+            document = direct_export(session)
         output = destination / f"{session}.json"
         output.write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8")
         children = find_children(document, known | {session})
@@ -161,11 +213,21 @@ def export_sessions(challenge: Path, initial: list[str]) -> list[dict[str, Any]]
             if child not in known:
                 known.add(child)
                 pending.append(child)
-        records.append({"session_id": session, "parent": session in initial, "file": output.name, "audit": audit_session(document)})
+        records.append({"session_id": session, "parent": session in initial, "file": output.name,
+                        "export_method": method, "export_error": export_error, "audit": audit_session(document)})
         done.add(session)
     mapping_path = destination / "session-map.json"
     mapping = json.loads(mapping_path.read_text(encoding="utf-8")) if mapping_path.exists() else {}
-    mapping.update({"challenge": challenge.name, "parent_session": initial[0] if initial else None, "sessions": records})
+    previous_records = mapping.get("sessions", [])
+    merged = {item["session_id"]: item for item in previous_records}
+    merged.update({item["session_id"]: item for item in records})
+    parent_sessions = sorted(set(mapping.get("parent_sessions", [])) | set(initial))
+    mapping.update({
+        "challenge": challenge.name,
+        "parent_session": initial[-1] if initial else mapping.get("parent_session"),
+        "parent_sessions": parent_sessions,
+        "sessions": list(merged.values()),
+    })
     mapping_path.write_text(json.dumps(mapping, ensure_ascii=False, indent=2), encoding="utf-8")
     return records
 
@@ -174,7 +236,7 @@ def copy_path(source: Path, destination: Path) -> None:
     if not source.exists():
         return
     if source.is_dir():
-        shutil.copytree(source, destination, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        shutil.copytree(source, destination, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "node_modules", ".git"))
     else:
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, destination)
@@ -206,10 +268,11 @@ def export_challenge(args: argparse.Namespace) -> None:
     if args.full:
         copy_path(challenge, export_root / "题目工作区" / challenge.name)
         public = export_root / "环境与知识库"
-        for name in ["AGENTS.md", "操作指南.md", "opencode.jsonc", "opencode-for-ctf.jsonc", "requirements.txt", "ctf"]:
+        for name in ["AGENTS.md", "操作指南.md", "opencode.jsonc", "opencode-for-ctf.jsonc", "requirements.txt", "ctf", ".gitignore", ".gitattributes"]:
             copy_path(ROOT / name, public / name)
-        for name in ["scripts", "skills", "templates", "rag_service"]:
+        for name in ["scripts", "skills", "templates", "rag_service", ".opencode", "licenses"]:
             copy_path(ROOT / name, public / name)
+        copy_path(ROOT / "tools" / "bin", public / "tools" / "bin")
         copy_path(ROOT / "knowledge" / "sources", public / "knowledge" / "sources")
     sha256_manifest(export_root)
     print(json.dumps({"challenge": challenge.name, "sessions": records, "export_root": str(export_root), "full": args.full}, ensure_ascii=False, indent=2))
