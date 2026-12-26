@@ -2,8 +2,9 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+mkdir -p runtime tools/archives tools/root
 if [[ ! -x .venv/bin/python ]]; then
-  python3 -m venv .venv
+  python3 -m venv --without-pip .venv
 fi
 if [[ ! -x .venv/bin/pip ]]; then
   curl -fsSL https://bootstrap.pypa.io/get-pip.py -o runtime/get-pip.py
