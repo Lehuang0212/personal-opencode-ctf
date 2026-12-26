@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_EXPORT = Path("/mnt/d/CTF")
+
+
+def run_json(command: list[str]) -> Any:
+    process = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, check=True)
+    text = "\n".join(line for line in process.stdout.splitlines() if not line.startswith("[plugin]")).strip()
+    if not text:
+        return []
+    return json.loads(text)
+
+
+def safe_component(value: str, fallback: str = "untitled") -> str:
+    value = re.sub(r"[<>:\"/\\|?*\x00-\x1f]", "-", value.strip())
+    value = re.sub(r"\s+", "-", value).strip(" .-")
+    return value[:100] or fallback
+
+
+def replace_tokens(path: Path, values: dict[str, str]) -> None:
+    for file in path.rglob("*"):
+        if file.is_file() and file.suffix.lower() in {".md", ".json", ".txt", ".py"}:
+            text = file.read_text(encoding="utf-8")
+            for key, value in values.items():
+                text = text.replace("{{" + key + "}}", value)
+            file.write_text(text, encoding="utf-8")
+
+
+def new_challenge(args: argparse.Namespace) -> None:
+    identifier = safe_component(args.id, "misc")
+    title = safe_component(args.title)
+    name = f"{identifier}-{title}"
+    destination = ROOT / "challenges" / name
+    if destination.exists():
+        raise SystemExit(f"题目目录已存在：{destination}")
+    shutil.copytree(ROOT / "templates" / "challenge", destination)
+    values = {
+        "ID": args.id,
+        "TITLE": args.title,
+        "CATEGORY": args.category,
+        "TARGET": args.target,
+        "FLAG_FORMAT": args.flag_format,
+        "CREATED_AT": dt.datetime.now().astimezone().isoformat(),
+    }
+    replace_tokens(destination, values)
+    (destination / "attachments" / "请把原始附件放在这里.txt").unlink(missing_ok=True)
+    print(destination)
+
+
+def command_status(command: str) -> str | None:
+    return shutil.which(command)
+
+
+def doctor(args: argparse.Namespace) -> int:
+    commands = {
+        "core": ["python3", "node", "opencode", "git", "file", "strings", "readelf", "objdump", "curl", "jq", "unzip", "7z"],
+        "pwn": ["gdb", "gdbserver", "checksec", "ROPgadget", "ropper", "socat", "docker"],
+        "rev": ["r2", "ghidra", "jadx", "apktool", "java", "upx"],
+        "web": ["nmap", "ffuf", "gobuster", "sqlmap"],
+        "forensics": ["binwalk", "foremost", "exiftool", "tshark", "vol.py"],
+        "misc": ["steghide", "zbarimg", "qrencode", "ffmpeg", "convert"],
+        "export": ["rsync"],
+    }
+    modules = ["pwn", "Crypto", "z3", "PIL", "numpy", "sympy", "requests", "capstone", "unicorn", "pefile", "magic", "volatility3"]
+    import importlib.util
+    report: dict[str, Any] = {
+        "root": str(ROOT),
+        "platform": sys.platform,
+        "commands": {group: {name: command_status(name) for name in names} for group, names in commands.items()},
+        "python_modules": {name: bool(importlib.util.find_spec(name)) for name in modules},
+        "opencode_version": subprocess.run(["opencode", "--version"], text=True, capture_output=True).stdout.strip(),
+        "plugin_config": str(ROOT / "opencode-for-ctf.jsonc"),
+        "rag_env": {name: bool(os.environ.get(name)) for name in ["CTF_RAG_PYTHON", "CTF_RAG_ROOT", "CTF_RAG_KB_ROOT"]},
+        "export_root": {"path": str(DEFAULT_EXPORT), "available": DEFAULT_EXPORT.parent.is_dir()},
+    }
+    report["critical_ok"] = all(report["commands"]["core"][name] for name in ["python3", "node", "opencode", "git"])
+    report["critical_ok"] = report["critical_ok"] and report["opencode_version"] == "1.19.4"
+    if args.write:
+        output = ROOT / "runtime" / "environment.json"
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 0 if report["critical_ok"] else 1
+
+
+def find_children(document: Any, parents: set[str]) -> set[str]:
+    found: set[str] = set()
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            normalized = {str(key).lower().replace("_", ""): item for key, item in value.items()}
+            parent = next((normalized[key] for key in ["parentid", "parentsessionid"] if key in normalized), None)
+            identifier = next((normalized[key] for key in ["id", "sessionid"] if key in normalized), None)
+            if isinstance(parent, str) and parent in parents and isinstance(identifier, str):
+                found.add(identifier)
+            for item in value.values():
+                walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+
+    walk(document)
+    return found
+
+
+def audit_session(document: Any) -> dict[str, Any]:
+    counts = {"reasoning": 0, "tool": 0, "text": 0}
+    ids: list[str] = []
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            if isinstance(value.get("id"), str):
+                ids.append(value["id"])
+            kind = str(value.get("type", "")).lower()
+            if "reason" in kind:
+                counts["reasoning"] += 1
+            if "tool" in kind:
+                counts["tool"] += 1
+            if kind == "text":
+                counts["text"] += 1
+            for item in value.values():
+                walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+
+    walk(document)
+    return {"part_counts": counts, "contains_reasoning": counts["reasoning"] > 0, "contains_tools": counts["tool"] > 0, "contains_text": counts["text"] > 0, "session_ids_seen": sorted(set(ids))}
+
+
+def export_sessions(challenge: Path, initial: list[str]) -> list[dict[str, Any]]:
+    destination = challenge / "logs"
+    destination.mkdir(parents=True, exist_ok=True)
+    pending = list(dict.fromkeys(initial))
+    known = set(pending)
+    done: set[str] = set()
+    records: list[dict[str, Any]] = []
+    while pending:
+        session = pending.pop(0)
+        if session in done:
+            continue
+        document = run_json(["opencode", "export", session])
+        output = destination / f"{session}.json"
+        output.write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8")
+        children = find_children(document, known | {session})
+        for child in children:
+            if child not in known:
+                known.add(child)
+                pending.append(child)
+        records.append({"session_id": session, "parent": session in initial, "file": output.name, "audit": audit_session(document)})
+        done.add(session)
+    mapping_path = destination / "session-map.json"
+    mapping = json.loads(mapping_path.read_text(encoding="utf-8")) if mapping_path.exists() else {}
+    mapping.update({"challenge": challenge.name, "parent_session": initial[0] if initial else None, "sessions": records})
+    mapping_path.write_text(json.dumps(mapping, ensure_ascii=False, indent=2), encoding="utf-8")
+    return records
+
+
+def copy_path(source: Path, destination: Path) -> None:
+    if not source.exists():
+        return
+    if source.is_dir():
+        shutil.copytree(source, destination, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    else:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
+
+
+def sha256_manifest(root: Path) -> None:
+    target = root / "校验清单.sha256"
+    lines: list[str] = []
+    for file in sorted(item for item in root.rglob("*") if item.is_file() and item != target):
+        digest = hashlib.sha256()
+        with file.open("rb") as handle:
+            for block in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(block)
+        lines.append(f"{digest.hexdigest()}  {file.relative_to(root).as_posix()}")
+    target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def export_challenge(args: argparse.Namespace) -> None:
+    challenge = Path(args.challenge).resolve()
+    if not challenge.is_relative_to(ROOT / "challenges") or not (challenge / "challenge.json").exists():
+        raise SystemExit("必须是 challenges/ 下由 new 创建的有效题目目录")
+    records = export_sessions(challenge, args.session)
+    export_root = Path(args.root)
+    delivery = export_root / "交付" / challenge.name
+    for name in ["FLAG.txt", "攻击链解析.md", "人工复现详细步骤.md", "Evidence.md", "challenge.json"]:
+        copy_path(challenge / name, delivery / name)
+    copy_path(challenge / "solve_scripts", delivery / "solve_scripts")
+    copy_path(challenge / "logs", export_root / "日志" / challenge.name)
+    if args.full:
+        copy_path(challenge, export_root / "题目工作区" / challenge.name)
+        public = export_root / "环境与知识库"
+        for name in ["AGENTS.md", "操作指南.md", "opencode.jsonc", "opencode-for-ctf.jsonc", "requirements.txt", "ctf"]:
+            copy_path(ROOT / name, public / name)
+        for name in ["scripts", "skills", "templates", "rag_service"]:
+            copy_path(ROOT / name, public / name)
+        copy_path(ROOT / "knowledge" / "sources", public / "knowledge" / "sources")
+    sha256_manifest(export_root)
+    print(json.dumps({"challenge": challenge.name, "sessions": records, "export_root": str(export_root), "full": args.full}, ensure_ascii=False, indent=2))
+
+
+def backup(args: argparse.Namespace) -> None:
+    subprocess.run(["git", "add", "-A"], cwd=ROOT, check=True)
+    staged = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=ROOT).returncode
+    if staged == 0:
+        print("没有需要提交的变化")
+        return
+    subprocess.run(["git", "commit", "-m", args.message], cwd=ROOT, check=True)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="ctf", description="长城杯 CTF 工作区工具")
+    sub = parser.add_subparsers(dest="command", required=True)
+    new = sub.add_parser("new", help="创建独立题目工作区")
+    new.add_argument("id")
+    new.add_argument("title")
+    new.add_argument("--category", default="auto", choices=["auto", "web", "pwn", "rev", "crypto", "forensics", "misc", "aisec"])
+    new.add_argument("--target", default="")
+    new.add_argument("--flag-format", default="flag{...}")
+    new.set_defaults(func=new_challenge)
+    check = sub.add_parser("doctor", help="检查工具和模型环境")
+    check.add_argument("--write", action="store_true")
+    check.set_defaults(func=doctor)
+    export = sub.add_parser("export", help="导出日志与交付物到 D 盘")
+    export.add_argument("challenge")
+    export.add_argument("--session", action="append", default=[])
+    export.add_argument("--root", default=str(DEFAULT_EXPORT))
+    export.add_argument("--full", action="store_true")
+    export.set_defaults(func=export_challenge)
+    save = sub.add_parser("backup", help="提交可公开的工作区源码")
+    save.add_argument("--message", default="Update CTF workspace")
+    save.set_defaults(func=backup)
+    args = parser.parse_args()
+    args.func(args)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

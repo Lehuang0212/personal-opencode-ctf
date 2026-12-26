@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+export JAVA_HOME="$ROOT/tools/root/usr/lib/jvm/java-25-openjdk-amd64"
+export PATH="$JAVA_HOME/bin:$PATH"
+exec "$ROOT/tools/root/usr/share/ghidra/support/analyzeHeadless" "$@"

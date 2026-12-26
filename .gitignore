@@ -1,0 +1,35 @@
+# Private source conversation and local runtime
+长城杯备赛.MD
+.env
+.env.*
+*.pem
+*.key
+
+# Python / Node
+.venv/
+__pycache__/
+*.py[cod]
+node_modules/
+
+# Generated knowledge indexes
+knowledge/cybersec/
+runtime/
+!runtime/.gitkeep
+
+# Live challenge data can contain flags and third-party attachments
+challenges/*
+!challenges/.gitkeep
+
+# Raw model/session logs must never be published accidentally
+logs/*
+!logs/.gitkeep
+
+# Local tool payload and exports
+tools/root/
+tools/archives/
+tools/gems/
+exports/
+
+# OS / editor
+.DS_Store
+*.swp

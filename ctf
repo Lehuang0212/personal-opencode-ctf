@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+source "$ROOT/scripts/env.sh"
+if [[ $# -eq 0 ]]; then
+  exec opencode web "$ROOT"
+fi
+case "$1" in
+  web|tui|run)
+    command="$1"; shift
+    exec opencode "$command" "$@"
+    ;;
+  rag)
+    shift
+    exec "$CTF_RAG_PYTHON" "$ROOT/scripts/rag.py" "$@"
+    ;;
+  shell)
+    exec "${SHELL:-bash}"
+    ;;
+  *)
+    exec "$CTF_RAG_PYTHON" "$ROOT/scripts/ctf.py" "$@"
+    ;;
+esac

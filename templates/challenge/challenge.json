@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "id": "{{ID}}",
+  "title": "{{TITLE}}",
+  "category": "{{CATEGORY}}",
+  "target": "{{TARGET}}",
+  "flag_format": "{{FLAG_FORMAT}}",
+  "created_at": "{{CREATED_AT}}",
+  "status": "in_progress",
+  "clean_room": false
+}

@@ -1,0 +1,15 @@
+{
+  "default_mode": "auto",
+  "disabled_hooks": [],
+  "hashline": { "enabled": true },
+  "continuation": { "enabled": true },
+  "team_mode": {
+    "enabled": true,
+    "max_workers": 3,
+    "max_job_attempts": 2
+  },
+  "route_policy": { "min": 2, "max": 3 },
+  "clean_room": false,
+  "tool_packs": ["all"],
+  "external_skills": true
+}

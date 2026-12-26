@@ -1,0 +1,6 @@
+{
+  "challenge": "{{ID}}-{{TITLE}}",
+  "parent_session": null,
+  "model": "deepseek/deepseek-flash",
+  "sessions": []
+}

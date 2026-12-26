@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+export NMAPDIR="$ROOT/tools/root/usr/share/nmap"
+exec "$ROOT/tools/root/usr/lib/nmap/nmap" "$@"

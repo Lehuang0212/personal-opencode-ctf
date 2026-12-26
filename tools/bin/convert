@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+exec "$ROOT/tools/root/usr/bin/magick-im7.q16" convert "$@"
