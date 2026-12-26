@@ -42,10 +42,11 @@ compatibility: opencode
 ```
 
 - 优先能同时排除多个假设的小实验。
-- 每次执行保存真实输入、重要原始输出、退出码和产物路径。
+- 每次执行保存真实输入、重要原始输出、退出码和产物路径。大输出写入 `work/`，上下文只读摘要和目标行。
+- 每阶段结束更新 `challenge.json` 状态；`local_proof`、`core_solved` 和 `blocked` 不再因缺 Flag 自动重复完整解题。
 - `blocked` 表示路线仍可能成立但受环境或防护阻碍；只有证据证明不成立才标为 `dead`。
 - 一条路线成为 `live` 后集中完成闭环，取消无关并行工作。
-- 复杂 Pwn/Rev/Crypto 或需要第二意见时切换 Pro；简单题和文档整理由 Flash 完成。
+- 复杂 Pwn/Rev/Crypto 或需要第二意见时，整理 Evidence 后新开 `zai/glm-5.4` 干净会话；Pro 用于备用复核。简单题和文档整理由 Flash 完成，不把超长旧会话直接切换给新模型。
 
 ## 5. Flag 独立验证
 

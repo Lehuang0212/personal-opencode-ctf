@@ -341,7 +341,14 @@ def backup(args: argparse.Namespace) -> None:
     subprocess.run(["git", "commit", "-m", args.message], cwd=ROOT, check=True)
 
 
+def delegate(script: str, arguments: list[str]) -> None:
+    subprocess.run([sys.executable, str(ROOT / "scripts" / script), *arguments], cwd=ROOT, check=True)
+
+
 def main() -> int:
+    if len(sys.argv) > 1 and sys.argv[1] in {"batch", "report"}:
+        delegate("batch.py" if sys.argv[1] == "batch" else "report.py", sys.argv[2:])
+        return 0
     parser = argparse.ArgumentParser(prog="ctf", description="长城杯 CTF 工作区工具")
     sub = parser.add_subparsers(dest="command", required=True)
     new = sub.add_parser("new", help="创建独立题目工作区")
@@ -363,6 +370,12 @@ def main() -> int:
     save = sub.add_parser("backup", help="提交可公开的工作区源码")
     save.add_argument("--message", default="Update CTF workspace")
     save.set_defaults(func=backup)
+    batch = sub.add_parser("batch", help="状态驱动批量解题", add_help=False)
+    batch.add_argument("args", nargs=argparse.REMAINDER)
+    batch.set_defaults(func=lambda args: delegate("batch.py", args.args))
+    report = sub.add_parser("report", help="会话 Token 和成本报告", add_help=False)
+    report.add_argument("args", nargs=argparse.REMAINDER)
+    report.set_defaults(func=lambda args: delegate("report.py", args.args))
     args = parser.parse_args()
     args.func(args)
     return 0
