@@ -88,7 +88,7 @@ cd ~/ctf/challenges/01-示例
 ./ctf backup --message '更新工作区'
 ```
 
-详细操作见 `操作指南.md`。
+详细操作见 `操作指南.md`。使用 Kimi Code CLI/Web 作为上层调度与审计主控时，将 `主控Prompt.md` 粘贴到新的主控会话。
 
 ## 题目交付
 
