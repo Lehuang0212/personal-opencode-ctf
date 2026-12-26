@@ -15,6 +15,7 @@ node_modules/
 knowledge/cybersec/
 runtime/
 !runtime/.gitkeep
+work/
 
 # Live challenge data can contain flags and third-party attachments
 challenges/*

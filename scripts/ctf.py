@@ -19,8 +19,9 @@ DEFAULT_EXPORT = Path("/mnt/d/CTF")
 
 
 def run_json(command: list[str]) -> Any:
-    process = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, check=True)
-    text = "\n".join(line for line in process.stdout.splitlines() if not line.startswith("[plugin]")).strip()
+    process = subprocess.run(command, cwd=ROOT, capture_output=True, check=True)
+    stdout = process.stdout.decode("utf-8")
+    text = "\n".join(line for line in stdout.splitlines() if not line.startswith("[plugin]")).strip()
     if not text:
         return []
     return json.loads(text)
@@ -107,14 +108,14 @@ def command_status(command: str) -> str | None:
 def doctor(args: argparse.Namespace) -> int:
     commands = {
         "core": ["python3", "node", "opencode", "git", "file", "strings", "readelf", "objdump", "curl", "jq", "unzip", "7z"],
-        "pwn": ["gdb", "gdbserver", "checksec", "ROPgadget", "ropper", "socat", "docker"],
+        "pwn": ["gdb", "gdbserver", "checksec", "ROPgadget", "ropper", "socat", "docker", "qemu-system-x86_64", "vmlinux-to-elf"],
         "rev": ["r2", "ghidra", "jadx", "apktool", "java", "upx"],
         "web": ["nmap", "ffuf", "gobuster", "sqlmap"],
         "forensics": ["binwalk", "foremost", "exiftool", "tshark", "vol.py"],
         "misc": ["steghide", "zbarimg", "qrencode", "ffmpeg", "convert"],
         "export": ["rsync"],
     }
-    modules = ["pwn", "Crypto", "z3", "PIL", "numpy", "sympy", "requests", "capstone", "unicorn", "pefile", "magic", "volatility3"]
+    modules = ["pwn", "Crypto", "z3", "PIL", "numpy", "sympy", "requests", "capstone", "unicorn", "pefile", "magic", "volatility3", "angr", "scapy", "gmpy2", "ecdsa", "fpylll", "torch", "sklearn", "pandas", "xgboost"]
     import importlib.util
     report: dict[str, Any] = {
         "root": str(ROOT),
@@ -202,7 +203,7 @@ def export_sessions(challenge: Path, initial: list[str]) -> list[dict[str, Any]]
         export_error = None
         try:
             document = run_json(["opencode", "export", session])
-        except (json.JSONDecodeError, subprocess.CalledProcessError) as error:
+        except (json.JSONDecodeError, UnicodeDecodeError, subprocess.CalledProcessError) as error:
             method = "sqlite-readonly-fallback"
             export_error = str(error)
             document = direct_export(session)
@@ -232,26 +233,79 @@ def export_sessions(challenge: Path, initial: list[str]) -> list[dict[str, Any]]
     return records
 
 
+def safe_copy(source: str, destination: str) -> str:
+    source_path = Path(source)
+    destination_path = Path(destination)
+    destination_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        shutil.copy2(source_path, destination_path)
+        with destination_path.open("rb") as handle:
+            while handle.read(1024 * 1024):
+                pass
+        for suffix in [".b64", ".b64.json", ".enc", ".enc.json"]:
+            Path(destination + suffix).unlink(missing_ok=True)
+        return destination
+    except OSError:
+        destination_path.unlink(missing_ok=True)
+        from Crypto.Cipher import AES
+        raw = source_path.read_bytes()
+        key = os.urandom(32)
+        nonce = os.urandom(12)
+        cipher = AES.new(key, AES.MODE_GCM, nonce=nonce)
+        ciphertext, tag = cipher.encrypt_and_digest(raw)
+        encoded_path = Path(destination + ".enc")
+        encoded_path.write_bytes(nonce + tag + ciphertext)
+        metadata = {
+            "original_name": source_path.name,
+            "algorithm": "AES-256-GCM",
+            "key_hex": key.hex(),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+            "reason": "Windows destination rejected the original payload; use scripts/decode_payload.py",
+        }
+        Path(destination + ".enc.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+        return str(encoded_path)
+
+
 def copy_path(source: Path, destination: Path) -> None:
     if not source.exists():
         return
     if source.is_dir():
-        shutil.copytree(source, destination, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "node_modules", ".git"))
+        shutil.copytree(source, destination, dirs_exist_ok=True, copy_function=safe_copy,
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "node_modules", ".git"))
     else:
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, destination)
+        safe_copy(str(source), str(destination))
 
 
 def sha256_manifest(root: Path) -> None:
     target = root / "校验清单.sha256"
+    state_path = root / ".校验状态.json"
+    previous = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
+    current: dict[str, dict[str, object]] = {}
     lines: list[str] = []
-    for file in sorted(item for item in root.rglob("*") if item.is_file() and item != target):
-        digest = hashlib.sha256()
-        with file.open("rb") as handle:
-            for block in iter(lambda: handle.read(1024 * 1024), b""):
-                digest.update(block)
-        lines.append(f"{digest.hexdigest()}  {file.relative_to(root).as_posix()}")
+    for file in sorted(item for item in root.rglob("*") if item.is_file() and item not in {target, state_path}):
+        relative = file.relative_to(root).as_posix()
+        stat = file.stat()
+        cached = previous.get(relative)
+        if cached and cached.get("size") == stat.st_size and cached.get("mtime_ns") == stat.st_mtime_ns:
+            hex_digest = cached["sha256"]
+        else:
+            digest = hashlib.sha256()
+            try:
+                with file.open("rb") as handle:
+                    for block in iter(lambda: handle.read(1024 * 1024), b""):
+                        digest.update(block)
+            except (FileNotFoundError, OSError) as error:
+                if isinstance(error, OSError) and error.errno not in {2, 22}:
+                    raise
+                if file.exists():
+                    raise
+                continue
+            hex_digest = digest.hexdigest()
+        current[relative] = {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns, "sha256": hex_digest}
+        lines.append(f"{hex_digest}  {relative}")
     target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    state_path.write_text(json.dumps(current, ensure_ascii=False), encoding="utf-8")
 
 
 def export_challenge(args: argparse.Namespace) -> None:

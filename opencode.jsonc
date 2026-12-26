@@ -10,7 +10,25 @@
   },
   "instructions": ["./AGENTS.md"],
   "permission": {
-    "external_directory": "ask",
+    "external_directory": {
+      "*": "ask",
+      "/tmp/*": "allow",
+      "/tmp/**": "allow",
+      "/mnt/d/*": "allow",
+      "/mnt/d/**": "allow",
+      "/home/Lehuang/.config/opencode/*": "allow",
+      "/home/Lehuang/.config/opencode/**": "allow",
+      "/proc/*": "allow",
+      "/proc/**": "allow",
+      "/sys/*": "allow",
+      "/sys/**": "allow",
+      "/etc/*": "allow",
+      "/etc/**": "allow",
+      "/usr/*": "allow",
+      "/usr/**": "allow",
+      "/lib/*": "allow",
+      "/lib/**": "allow"
+    },
     "bash": {
       "*": "allow",
       "rm -rf *": "deny",

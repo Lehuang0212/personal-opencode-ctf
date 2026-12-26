@@ -11,6 +11,6 @@ export PERL5LIB="$CTF_ROOT/tools/root/usr/share/perl5${PERL5LIB:+:$PERL5LIB}"
 export RUBYLIB="$CTF_ROOT/tools/root/usr/lib/ruby/vendor_ruby:$CTF_ROOT/tools/root/usr/lib/ruby/3.3.0:$CTF_ROOT/tools/root/usr/lib/x86_64-linux-gnu/ruby/3.3.0"
 export GEM_HOME="$CTF_ROOT/tools/gems" GEM_PATH="$CTF_ROOT/tools/gems:$CTF_ROOT/tools/root/var/lib/gems/3.3.0"
 export MAGIC="$CTF_ROOT/tools/root/usr/share/misc/magic.mgc"
-export CPATH="$CTF_ROOT/tools/root/usr/include:$CTF_ROOT/tools/root/usr/include/x86_64-linux-gnu${CPATH:+:$CPATH}"
+export CPATH="$CTF_ROOT/tools/root/usr/include/python3.13:$CTF_ROOT/tools/root/usr/include:$CTF_ROOT/tools/root/usr/include/x86_64-linux-gnu${CPATH:+:$CPATH}"
 export LIBRARY_PATH="$CTF_ROOT/tools/root/usr/lib/x86_64-linux-gnu:$CTF_ROOT/tools/root/usr/lib/gcc/x86_64-linux-gnu/16${LIBRARY_PATH:+:$LIBRARY_PATH}"
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
